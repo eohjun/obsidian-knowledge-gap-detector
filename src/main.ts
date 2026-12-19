@@ -29,7 +29,7 @@ import { KMeansClusteringService } from './adapters/clustering/kmeans-clustering
 import { MultiProviderLLMService } from './adapters/llm/multi-provider-llm-service';
 
 export default class KnowledgeGapDetectorPlugin extends Plugin {
-  settings!: KnowledgeGapSettings;
+  declare settings: KnowledgeGapSettings;
 
   // Services
   private embeddingReader!: VaultEmbeddingsReader;
@@ -75,7 +75,17 @@ export default class KnowledgeGapDetectorPlugin extends Plugin {
   }
 
   async loadSettings(): Promise<void> {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    const saved = await this.loadData();
+    this.settings = {
+      ...DEFAULT_SETTINGS,
+      ...saved,
+      ai: {
+        ...DEFAULT_SETTINGS.ai,
+        ...saved?.ai,
+        apiKeys: { ...saved?.ai?.apiKeys },
+        models: { ...DEFAULT_SETTINGS.ai.models, ...saved?.ai?.models },
+      },
+    };
 
     // Restore last report if available
     if (this.settings.lastReport) {

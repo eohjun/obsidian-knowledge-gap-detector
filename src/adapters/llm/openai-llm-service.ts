@@ -12,7 +12,7 @@ import type {
   TopicInferenceResult,
   ExplorationSuggestion,
 } from '../../core/domain/interfaces/llm-service.interface';
-import { buildOpenAIBody, parseOpenAIResponse } from 'obsidian-llm-shared';
+import { AI_PROVIDERS, buildOpenAIBody, parseOpenAIResponse, getOpenAIHeaders } from 'obsidian-llm-shared';
 
 interface OpenAIConfig {
   apiKey: string;
@@ -32,7 +32,7 @@ export class OpenAILLMService implements ILLMService {
   constructor(config: Partial<OpenAIConfig> = {}) {
     this.config = {
       apiKey: config.apiKey || '',
-      model: config.model || 'gpt-5.4-nano',
+      model: config.model || AI_PROVIDERS.openai.defaultModel,
       maxTokens: config.maxTokens || 500,
       temperature: config.temperature || 0.7,
     };
@@ -221,12 +221,9 @@ Provide a brief description of what this concept might be about.`;
       });
 
       const response = await requestUrl({
-        url: 'https://api.openai.com/v1/chat/completions',
+        url: AI_PROVIDERS.openai.endpoint + '/chat/completions',
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.config.apiKey}`,
-          'Content-Type': 'application/json',
-        },
+        headers: getOpenAIHeaders(this.config.apiKey),
         body: JSON.stringify(body),
       });
 
@@ -259,12 +256,9 @@ Provide a brief description of what this concept might be about.`;
     });
 
     const response = await requestUrl({
-      url: 'https://api.openai.com/v1/chat/completions',
+      url: AI_PROVIDERS.openai.endpoint + '/chat/completions',
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${this.config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
+      headers: getOpenAIHeaders(this.config.apiKey),
       body: JSON.stringify(body),
     });
 

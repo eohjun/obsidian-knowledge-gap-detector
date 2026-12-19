@@ -351,6 +351,7 @@ export class KnowledgeGapSettingsTab extends PluginSettingTab {
               ...DEFAULT_SETTINGS,
               ai: {
                 ...DEFAULT_SETTINGS.ai,
+                models: { ...DEFAULT_SETTINGS.ai.models },
                 apiKeys,
               },
             };

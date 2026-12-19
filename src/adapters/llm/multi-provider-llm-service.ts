@@ -14,10 +14,10 @@ import type {
 } from '../../core/domain/interfaces/llm-service.interface';
 import { AIProviderType, AI_PROVIDERS } from '../../core/domain/constants';
 import {
-  buildOpenAIBody, parseOpenAIResponse,
-  buildAnthropicBody, parseAnthropicResponse,
+  buildOpenAIBody, parseOpenAIResponse, getOpenAIHeaders,
+  buildAnthropicBody, parseAnthropicResponse, getAnthropicHeaders,
   buildGeminiBody, parseGeminiResponse, getGeminiGenerateUrl,
-  buildGrokBody, parseGrokResponse,
+  buildGrokBody, parseGrokResponse, getGrokHeaders,
 } from 'obsidian-llm-shared';
 
 export interface MultiProviderLLMConfig {
@@ -229,11 +229,7 @@ Provide a brief description (2-3 sentences) of what this concept likely refers t
     const json = await this.makeRequest({
       url: `${AI_PROVIDERS.claude.endpoint}/messages`,
       method: 'POST',
-      headers: {
-        'x-api-key': config.apiKey,
-        'anthropic-version': '2023-06-01',
-        'Content-Type': 'application/json',
-      },
+      headers: getAnthropicHeaders(config.apiKey),
       body: JSON.stringify(body),
     });
 
@@ -250,10 +246,7 @@ Provide a brief description (2-3 sentences) of what this concept likely refers t
     const json = await this.makeRequest({
       url: `${AI_PROVIDERS.openai.endpoint}/chat/completions`,
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
+      headers: getOpenAIHeaders(config.apiKey),
       body: JSON.stringify(body),
     });
 
@@ -288,10 +281,7 @@ Provide a brief description (2-3 sentences) of what this concept likely refers t
     const json = await this.makeRequest({
       url: `${AI_PROVIDERS.grok.endpoint}/chat/completions`,
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
-      },
+      headers: getGrokHeaders(config.apiKey),
       body: JSON.stringify(body),
     });
 

@@ -3,7 +3,7 @@
  * Parses vault for [[wiki links]] and builds a link graph
  */
 
-import { Vault, TFile, normalizePath } from 'obsidian';
+import { Vault, normalizePath } from 'obsidian';
 import type {
   ILinkGraphReader,
   LinkGraph,
@@ -50,13 +50,12 @@ export class ObsidianLinkGraphReader implements ILinkGraphReader {
     // Get all markdown files
     const markdownFiles = this.vault.getMarkdownFiles();
 
-    // Build a set of existing note paths (without .md extension for matching)
-    const existingNotes = new Set<string>();
+    // Keep the first match in vault order, including duplicate basenames.
+    const paths = new Map<string, string>();
     for (const file of markdownFiles) {
-      const pathWithoutExt = file.path.replace(/\.md$/, '');
-      existingNotes.add(pathWithoutExt);
-      // Also add just the filename for matching
-      existingNotes.add(file.basename);
+      for (const key of [file.path.replace(/\.md$/, ''), file.basename]) {
+        if (!paths.has(key)) paths.set(key, file.path);
+      }
     }
 
     // Process each markdown file
@@ -82,12 +81,12 @@ export class ObsidianLinkGraphReader implements ILinkGraphReader {
         // Check if link target exists
         const normalizedLink = this.normalizeLinkTarget(link);
         const linkExists =
-          existingNotes.has(normalizedLink) ||
-          existingNotes.has(link);
+          paths.has(normalizedLink) ||
+          paths.has(link);
 
         if (linkExists) {
           // Add to incoming links
-          const targetPath = this.findNotePath(normalizedLink, markdownFiles) || normalizedLink;
+          const targetPath = paths.get(normalizedLink) || normalizedLink;
           const incoming = incomingLinks.get(targetPath) || new Set();
           incoming.add(file.path);
           incomingLinks.set(targetPath, incoming);
@@ -96,9 +95,8 @@ export class ObsidianLinkGraphReader implements ILinkGraphReader {
           const existing = undefinedLinks.get(link);
           if (existing) {
             existing.count++;
-            if (!existing.sources.includes(file.path)) {
-              existing.sources.push(file.path);
-            }
+            // extractLinks already deduplicates each source file.
+            existing.sources.push(file.path);
           } else {
             undefinedLinks.set(link, {
               linkText: link,
@@ -199,7 +197,7 @@ export class ObsidianLinkGraphReader implements ILinkGraphReader {
   }
 
   private extractLinks(content: string): string[] {
-    const links: string[] = [];
+    const links = new Set<string>();
     let match;
 
     // Reset regex state
@@ -207,7 +205,7 @@ export class ObsidianLinkGraphReader implements ILinkGraphReader {
 
     while ((match = WIKI_LINK_REGEX.exec(content)) !== null) {
       const link = match[1].trim();
-      if (link && !links.includes(link)) {
+      if (link && !links.has(link)) {
         // Skip links to excluded file types (images, attachments, etc.)
         if (this.isExcludedFileType(link)) {
           continue;
@@ -216,11 +214,11 @@ export class ObsidianLinkGraphReader implements ILinkGraphReader {
         if (this.shouldExclude(link)) {
           continue;
         }
-        links.push(link);
+        links.add(link);
       }
     }
 
-    return links;
+    return Array.from(links);
   }
 
   private isExcludedFileType(link: string): boolean {
@@ -252,15 +250,5 @@ export class ObsidianLinkGraphReader implements ILinkGraphReader {
   private normalizeLinkTarget(link: string): string {
     // Remove any path separators and normalize
     return link.split('/').pop() || link;
-  }
-
-  private findNotePath(linkTarget: string, files: TFile[]): string | undefined {
-    // First try exact match
-    for (const file of files) {
-      if (file.basename === linkTarget || file.path === linkTarget + '.md') {
-        return file.path;
-      }
-    }
-    return undefined;
   }
 }
