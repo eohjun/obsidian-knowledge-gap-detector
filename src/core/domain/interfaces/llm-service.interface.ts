@@ -15,6 +15,7 @@ export interface LLMResponse {
 
   /** Token usage information */
   usage?: {
+    cost?: number;
     promptTokens: number;
     completionTokens: number;
     totalTokens: number;

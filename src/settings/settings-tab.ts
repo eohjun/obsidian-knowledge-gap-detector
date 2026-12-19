@@ -148,6 +148,7 @@ export class KnowledgeGapSettingsTab extends PluginSettingTab {
             currentProviderConfig.defaultModel
         );
         dropdown.onChange(async (value) => {
+          if (currentProvider === 'grok') delete this.plugin.settings.ai.grokReasoningEffort;
           this.plugin.settings.ai.models[currentProvider] = value;
           await this.plugin.saveSettings();
         });
@@ -168,8 +169,14 @@ export class KnowledgeGapSettingsTab extends PluginSettingTab {
 
   private populateModelDropdown(dropdown: DropdownComponent, provider: AIProviderType): void {
     const models = getModelsByProvider(provider);
+    const ai = this.plugin.settings.ai;
+    const selected = ai.models[provider];
+    if (selected && !models.some(model => model.id === selected)) {
+      dropdown.addOption(selected, selected + ' (custom)');
+    }
     models.forEach((model) => {
-      dropdown.addOption(model.id, model.displayName);
+      const none = provider === 'grok' && selected === model.id && ai.grokReasoningEffort === 'none';
+      dropdown.addOption(model.id, model.displayName + (none ? ' (no reasoning)' : ''));
     });
   }
 

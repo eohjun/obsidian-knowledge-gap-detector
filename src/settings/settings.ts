@@ -52,6 +52,7 @@ export interface AISettings {
   /** 프로바이더별 API 키 */
   apiKeys: Partial<Record<AIProviderType, string>>;
   /** 프로바이더별 선택된 모델 */
+  grokReasoningEffort?: 'none';
   models: Record<AIProviderType, string>;
   /** LLM 기반 제안 활성화 */
   enabled: boolean;

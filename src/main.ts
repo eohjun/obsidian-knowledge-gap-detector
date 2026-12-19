@@ -10,6 +10,7 @@ import {
   serializeGapReport,
   deserializeGapReport,
 } from './settings/settings';
+import { migrateModels } from './settings/migrate-models';
 import { KnowledgeGapSettingsTab } from './settings/settings-tab';
 import { GapReportModal } from './views/gap-report-modal';
 
@@ -76,6 +77,7 @@ export default class KnowledgeGapDetectorPlugin extends Plugin {
 
   async loadSettings(): Promise<void> {
     const saved = await this.loadData();
+    if (saved?.ai && migrateModels(saved.ai)) await this.saveData(saved);
     this.settings = {
       ...DEFAULT_SETTINGS,
       ...saved,
@@ -108,6 +110,7 @@ export default class KnowledgeGapDetectorPlugin extends Plugin {
         provider,
         apiKey: this.settings.ai.apiKeys[provider] ?? '',
         model: this.settings.ai.models[provider],
+        reasoningEffort: provider === 'grok' ? this.settings.ai.grokReasoningEffort : undefined,
       });
     }
   }
@@ -130,6 +133,7 @@ export default class KnowledgeGapDetectorPlugin extends Plugin {
       provider,
       apiKey: this.settings.ai.apiKeys[provider] ?? '',
       model: this.settings.ai.models[provider],
+      reasoningEffort: provider === 'grok' ? this.settings.ai.grokReasoningEffort : undefined,
     });
 
     // Set exclusion folders

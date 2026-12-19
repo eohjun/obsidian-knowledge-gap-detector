@@ -16,7 +16,8 @@ import { AIProviderType, AI_PROVIDERS } from '../../core/domain/constants';
 import {
   buildOpenAIBody, parseOpenAIResponse, getOpenAIHeaders,
   buildAnthropicBody, parseAnthropicResponse, getAnthropicHeaders,
-  buildGeminiBody, parseGeminiResponse, getGeminiGenerateUrl,
+  buildGeminiBody, parseGeminiResponse, getGeminiGenerateUrl, getGeminiHeaders,
+  calculateCost, getModelConfig,
   buildGrokBody, parseGrokResponse, getGrokHeaders,
 } from 'obsidian-llm-shared';
 
@@ -24,6 +25,7 @@ export interface MultiProviderLLMConfig {
   provider: AIProviderType;
   apiKey: string;
   model: string;
+  reasoningEffort?: 'none';
 }
 
 interface AIMessage {
@@ -48,46 +50,16 @@ export class MultiProviderLLMService implements ILLMService {
 
   async testApiKey(provider: AIProviderType, apiKey: string): Promise<boolean> {
     try {
-      const providerConfig = AI_PROVIDERS[provider];
-
-      switch (provider) {
-        case 'openai': {
-          const res = await requestUrl({
-            url: `${providerConfig.endpoint}/models`,
-            method: 'GET',
-            headers: { Authorization: `Bearer ${apiKey}` },
-          });
-          return Array.isArray(res.json?.data);
-        }
-        case 'claude': {
-          const res = await requestUrl({
-            url: `${providerConfig.endpoint}/models`,
-            method: 'GET',
-            headers: {
-              'x-api-key': apiKey,
-              'anthropic-version': '2023-06-01',
-            },
-          });
-          return Array.isArray(res.json?.data);
-        }
-        case 'gemini': {
-          const res = await requestUrl({
-            url: `${providerConfig.endpoint}/models?key=${apiKey}`,
-            method: 'GET',
-          });
-          return Array.isArray(res.json?.models);
-        }
-        case 'grok': {
-          const res = await requestUrl({
-            url: `${providerConfig.endpoint}/models`,
-            method: 'GET',
-            headers: { Authorization: `Bearer ${apiKey}` },
-          });
-          return Array.isArray(res.json?.data);
-        }
-        default:
-          return false;
-      }
+      const headers = {
+        openai: getOpenAIHeaders, claude: getAnthropicHeaders,
+        gemini: getGeminiHeaders, grok: getGrokHeaders,
+      }[provider](apiKey);
+      const res = await requestUrl({
+        url: `${AI_PROVIDERS[provider].endpoint}/models`,
+        method: 'GET',
+        headers,
+      });
+      return Array.isArray(provider === 'gemini' ? res.json?.models : res.json?.data);
     } catch {
       return false;
     }
@@ -234,7 +206,7 @@ Provide a brief description (2-3 sentences) of what this concept likely refers t
     });
 
     const result = parseAnthropicResponse(json);
-    return this.mapResponse(result);
+    return this.mapResponse(result, config.model);
   }
 
   private async generateOpenAI(
@@ -251,7 +223,7 @@ Provide a brief description (2-3 sentences) of what this concept likely refers t
     });
 
     const result = parseOpenAIResponse(json);
-    return this.mapResponse(result);
+    return this.mapResponse(result, config.model);
   }
 
   private async generateGemini(
@@ -260,16 +232,16 @@ Provide a brief description (2-3 sentences) of what this concept likely refers t
     maxTokens: number
   ): Promise<LLMResponse> {
     const body = buildGeminiBody(messages, config.model, { maxTokens });
-    const url = getGeminiGenerateUrl(config.model, config.apiKey, AI_PROVIDERS.gemini.endpoint);
+    const url = getGeminiGenerateUrl(config.model);
     const json = await this.makeRequest({
       url,
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getGeminiHeaders(config.apiKey),
       body: JSON.stringify(body),
     });
 
     const result = parseGeminiResponse(json);
-    return this.mapResponse(result);
+    return this.mapResponse(result, config.model);
   }
 
   private async generateGrok(
@@ -277,7 +249,7 @@ Provide a brief description (2-3 sentences) of what this concept likely refers t
     config: MultiProviderLLMConfig,
     maxTokens: number
   ): Promise<LLMResponse> {
-    const body = buildGrokBody(messages, config.model, { maxTokens });
+    const body = buildGrokBody(messages, config.model, { maxTokens, reasoningEffort: config.reasoningEffort });
     const json = await this.makeRequest({
       url: `${AI_PROVIDERS.grok.endpoint}/chat/completions`,
       method: 'POST',
@@ -286,7 +258,7 @@ Provide a brief description (2-3 sentences) of what this concept likely refers t
     });
 
     const result = parseGrokResponse(json);
-    return this.mapResponse(result);
+    return this.mapResponse(result, config.model);
   }
 
   private async makeRequest(options: Parameters<typeof requestUrl>[0]): Promise<Record<string, unknown>> {
@@ -294,15 +266,16 @@ Provide a brief description (2-3 sentences) of what this concept likely refers t
     return response.json as Record<string, unknown>;
   }
 
-  private mapResponse(result: { success: boolean; text: string; usage: { inputTokens: number; outputTokens: number; totalTokens: number }; error?: string }): LLMResponse {
-    if (!result.success) {
-      return { success: false, content: '', error: result.error };
-    }
+  private mapResponse(result: { success: boolean; text: string; usage: { inputTokens: number; outputTokens: number; totalTokens: number }; error?: string }, model: string): LLMResponse {
+    const { inputTokens, outputTokens } = result.usage;
     return {
-      success: true,
+      success: result.success,
+      error: result.error,
       content: result.text,
       usage: {
-        promptTokens: result.usage.inputTokens,
+        cost: getModelConfig(model) && (inputTokens || outputTokens)
+          ? calculateCost(model, inputTokens, outputTokens) : undefined,
+        promptTokens: inputTokens,
         completionTokens: result.usage.outputTokens,
         totalTokens: result.usage.totalTokens,
       },
